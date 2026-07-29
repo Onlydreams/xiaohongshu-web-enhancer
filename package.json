@@ -1,0 +1,14 @@
+{
+  "name": "xiaohongshu-web-enhancer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "小红书 Web 端增强油猴脚本",
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check xiaohongshu-enhance.user.js && node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}
