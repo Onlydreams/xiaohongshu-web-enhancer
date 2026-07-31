@@ -32,6 +32,7 @@
 ## 实现约束
 
 - 保持单文件用户脚本和 `@match https://www.xiaohongshu.com/*`。
+- 每次新增功能时，必须同时将该功能名添加到用户脚本头部的 `@description`。
 - 需要在信息流渲染前运行的逻辑保留 `@run-at document-start`。
 - 优先使用页面公开 DOM 状态，不依赖私有接口、内部网络请求、Local Storage 或账号数据。
 - MutationObserver、定时器和事件处理必须有明确的停止条件，避免页面生命周期内持续无效工作。

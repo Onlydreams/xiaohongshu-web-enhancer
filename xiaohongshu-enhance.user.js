@@ -2,10 +2,11 @@
 // @name         小红书 Web 增强
 // @namespace    xiaohongshu-web-enhancer
 // @version      0.1.0
-// @description  为小红书 Web 端提供轻量、可控的体验增强。
+// @description  为小红书 Web 端提供轻量、可控的体验增强，自动打开“只看图文”。
 // @match        https://www.xiaohongshu.com/*
 // @run-at       document-start
 // @grant        none
+// @license      MIT
 // ==/UserScript==
 
 (() => {

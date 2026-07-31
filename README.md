@@ -40,6 +40,7 @@ npm run check
 ```text
 .
 ├── AGENTS.md
+├── LICENSE
 ├── xiaohongshu-enhance.user.js
 ├── test/
 │   └── auto-image-note-filter.test.mjs
@@ -48,3 +49,7 @@ npm run check
 ```
 
 当前保持单文件发布形式，确保脚本可以直接安装。功能明显增多后，再引入模块化构建流程。
+
+## 许可
+
+本项目采用 [MIT License](./LICENSE) 开源。
