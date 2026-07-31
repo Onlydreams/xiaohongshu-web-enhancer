@@ -32,7 +32,9 @@
 ## 实现约束
 
 - 保持单文件用户脚本和 `@match https://www.xiaohongshu.com/*`。
-- 每次新增功能时，必须同时将该功能名添加到用户脚本头部的 `@description`。
+- 每次新增、删除或重命名用户可见功能时，必须同步更新 `@description`、`@description:zh-CN`、`@description:en` 与 `README.md`，各语言描述的功能范围必须一致。
+- `@name` 和 `@namespace` 是脚本身份，正式发布后不得随意修改；`@author`、`@homepageURL`、`@supportURL` 和 `@license` 必须与仓库公开信息一致。
+- 保持 `@noframes`；只有功能明确需要在 iframe 中运行并完成相应验证时才能移除。
 - 需要在信息流渲染前运行的逻辑保留 `@run-at document-start`。
 - 优先使用页面公开 DOM 状态，不依赖私有接口、内部网络请求、Local Storage 或账号数据。
 - MutationObserver、定时器和事件处理必须有明确的停止条件，避免页面生命周期内持续无效工作。
@@ -44,6 +46,7 @@
 - CSS 仅作用于已验证的目标元素，避免覆盖站点全局布局。动效应克制，并支持 `prefers-reduced-motion`。
 - 注释解释兼容性原因或交互边界，不复述代码。
 - 未进入正式发布流程时，不为普通开发改动自动提升 `@version`。
+- 发布到 Greasy Fork 时，只要脚本代码或元数据发生变化，就必须提升 `@version`；不要手工添加由 Greasy Fork 管理的 `@updateURL`、`@downloadURL` 或 `@installURL`。
 
 ## 测试与验收
 
