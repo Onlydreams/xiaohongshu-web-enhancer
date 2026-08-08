@@ -3,7 +3,7 @@
 // @name:zh-CN   小红书 Web 增强
 // @name:en      Xiaohongshu Web Enhancer
 // @namespace    xiaohongshu-web-enhancer
-// @version      0.1.0
+// @version      0.1.1
 // @author       Onlydreams
 // @description  为小红书 Web 端提供轻量、可控的体验增强，自动打开“只看图文”。
 // @description:zh-CN  为小红书 Web 端提供轻量、可控的体验增强，自动打开“只看图文”。
@@ -56,6 +56,10 @@
         opacity: 0 !important;
         pointer-events: none !important;
         visibility: hidden !important;
+      }
+
+      .floating-btn-sets .back-top:not(.active) {
+        display: none !important;
       }
 
       .floating-btn-sets:has(.back-top.active) #image-note-filter-el {

@@ -290,7 +290,7 @@ test('reveals the feed after the filter becomes active', () => {
   assert.match(harness.feedGuardCss, /prefers-reduced-motion/);
 });
 
-test('lets the native back-to-top button replace the image filter', () => {
+test('keeps an inactive back-to-top button from shifting the image filter', () => {
   const control = createControl({
     icon: '#imgNoteSelect',
     label: '取消只看图文',
@@ -299,9 +299,13 @@ test('lets the native back-to-top button replace the image filter', () => {
 
   assert.match(
     harness.feedGuardCss,
-    /\.floating-btn-sets:has\(\.back-top\.active\) #image-note-filter-el/,
+    /\.floating-btn-sets \.back-top:not\(\.active\)/,
   );
   assert.match(harness.feedGuardCss, /display: none !important/);
+  assert.match(
+    harness.feedGuardCss,
+    /\.floating-btn-sets:has\(\.back-top\.active\) #image-note-filter-el/,
+  );
 });
 
 test('respects manual cancellation until the document is reloaded', () => {
