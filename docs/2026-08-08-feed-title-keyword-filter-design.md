@@ -14,7 +14,7 @@
 1. 仅处理 `https://www.xiaohongshu.com/explore`，包括所有 `?channel_id=...` 分类。
 2. 仅读取笔记标题 DOM，不匹配作者、点赞数，不读取额外账号数据。
 3. 命中后只在本地隐藏卡片，不点击“不感兴趣”，不调用小红书接口，不发送网络请求。
-4. 首屏、分类切换、SPA 返回、信息流刷新和无限滚动均在下一次绘制前完成关键词判定；命中卡片和尚未定位的新卡片在就绪前不可见。
+4. 首屏、分类切换、SPA 返回、信息流刷新和无限滚动均在下一次绘制前完成关键词判定；命中卡片和尚未定位的新卡片在就绪前不可见。进入 `/explore/<note-id>` 详情遮罩时不再应用标题过滤 active class，网站原生信息流背景保持可见。
 5. 不接受同列卡片之间因过滤产生的中间空洞。脚本动态识别网站当前原生列，但保留每张卡片的原生列归属，仅在列内扣除命中卡片高度；不再假设当前 DOM 包含从 y=0 开始的完整信息流，也不重新执行跨列最短列分配。
 6. 不删除、移动或重建 Vue 管理的卡片 DOM；不覆盖网站原始内联 `transform` 和 `height`。
 7. 脚本只通过自有 `data-*` 和 CSS 自定义属性临时覆盖视觉布局，关闭功能后完整恢复网站原布局。
@@ -541,7 +541,7 @@ HTML 根状态：
 xhs-enhancer-title-filter-active
 ```
 
-`active` 表示当前文档设置有效且控制器未因初次 deadline/bootstrap 故障暂停。正常运行时它跨路由保留；配置失效、`stop()` 或初次根在 6 秒期限内仍无法安全处理时移除。CSS 仅命中 `#exploreFeeds`，因此非 `/explore` 页面不会受影响；SPA 返回时新根在任何 route polling 之前就已预门控。
+`active` 表示当前设置有效、路由精确等于 `/explore`，且控制器未因初次 deadline/bootstrap 故障暂停。它不得跨路由保留：详情页 `/explore/<note-id>` 仍把 `#exploreFeeds` 留在 DOM 中作为遮罩背景，若 active 残留而根已撤销 `ready/bypass`，预隐藏 CSS 会错误隐藏原生背景。离开目标路由时必须先移除 active，再恢复根和卡片；返回 `/explore` 后才重新添加 active，并通过既有 bypass/ready 原子交接接管信息流。
 
 信息流根属性：
 
@@ -877,7 +877,7 @@ observer.observe(document.documentElement, {
 });
 ```
 
-Observer 必须在找到根、离开 `/explore`、配置失效、达到固定发现期限或 `stop()` 时停止，不能在整个文档生命周期持续观察。关键词模块的初次发现期限就是 `documentStartedAt + 6000ms`；现有自动只看图文的 15 秒期限属于另一状态机，不能复用或延长。初次期限到达仍没有可处理根时，停止发现并移除 active，使以后迟到出现的根直接使用网站布局；只有新的路由 generation 或配置 revision 才允许以新的短 transaction 重试。
+Observer 必须在找到根、离开 `/explore`、配置失效、达到固定发现期限或 `stop()` 时停止，不能在整个文档生命周期持续观察。离开目标路由时先同步移除 active，再断开 Observer 和恢复 DOM，使详情遮罩下的网站原生信息流背景始终可见。关键词模块的初次发现期限就是 `documentStartedAt + 6000ms`；现有自动只看图文的 15 秒期限属于另一状态机，不能复用或延长。初次期限到达仍没有可处理根时，停止发现并移除 active，使以后迟到出现的根直接使用网站布局；只有新的路由 generation 或配置 revision 才允许以新的短 transaction 重试。
 
 active CSS 会让任何新根在 Observer 发现前就保持 pending。找到根后立即断开发现 Observer，创建该根 transaction，先完成 shadow validation，再连接：
 
@@ -1187,7 +1187,7 @@ function runGuardedTransaction(transaction, operation) {
 - 原生根高度在响应式变化后持续滞后时，只要 x 列与列内连续性稳定仍可通过坐标验证；不覆盖起点/尾部的窗口不得降低 `logicalRootHeight`；
 - `.layout-frozen` 期间始终 bypass，连续两份稳定快照恢复后才允许开启新 epoch；
 - 稳定祖先及父节点一起替换时，仍能断开旧 Observer 并连接新根；
-- `window.onurlchange` 不可用时 route fallback 跨非目标路由继续运行，可覆盖 explore→详情→pushState 返回 explore；设置失效或 stop 后清理；
+- `window.onurlchange` 不可用时 route fallback 跨非目标路由继续运行，可覆盖 explore→详情→pushState 返回 explore；识别到详情后必须撤销 active，使已恢复的原生根保持可见；设置失效或 stop 后清理；
 - 仅靠 root identity polling 时，新根在 polling 发现前已由 active CSS 预门控；
 - 禁用、清空、离开路由和 stop 均恢复；
 - transaction journal、每代 owned registry 和 subscription registry 分别按生命周期清理；已移出根的卡片也能恢复；
@@ -1231,7 +1231,7 @@ function runGuardedTransaction(transaction, operation) {
 2. “推荐”切换到至少三个分类，命中卡片不闪现。
 3. 分类切换时分别覆盖“根复用”和“根替换”情况。
 4. 连续向下滚动触发至少三批新增卡片。
-5. 从笔记详情返回信息流。
+5. 打开笔记详情时确认遮罩后的原生信息流背景仍可见，再关闭详情并确认信息流重新进入 ready。
 6. 点击小红书右下角刷新信息流。
 7. 修改关键词使当前可见卡片从未命中变为命中。
 8. 清空、关闭和重新开启功能。
@@ -1399,13 +1399,13 @@ function runGuardedTransaction(transaction, operation) {
 完成记录（2026-08-08）：
 
 - `createFeedTitleKeywordFilterController()` 对外保持 `start/updateSettings/stop` 三个方法；浏览器能力收敛在可替换 runtime，GM 存储与菜单由独立 bootstrap 负责。
-- 配置有效时只在 `/explore` 运行；`urlchange`/`pageshow`/`popstate` 信号与 250ms 可停止 fallback 共同覆盖路由进入、离开、SPA 返回和无事件的根替换。
+- 配置有效时只在精确的 `/explore` 运行；`urlchange`/`pageshow`/`popstate` 信号与 250ms 可停止 fallback 共同覆盖路由进入、离开、SPA 返回和无事件的根替换。进入 `/explore/<note-id>` 时先撤 active 再恢复 DOM，使详情遮罩后的原生信息流背景保持可见。
 - 临时发现 Observer 找到根后立即断开；当前真实 DOM 使用 `#app` 稳定祖先 Observer 捕获无 URL 信号的根替换，信息流 MutationObserver 只处理直接卡片结构和标题 anchor/text，作者等无关变化不安排布局。
 - 新卡在 Mutation 回调内同步完成标题判定，并通过 `card-ready` gate 保持不可见；append transaction 只测量和写入新增卡，旧根在整个等待期保持上一完整提交可见。同一帧若既有卡匹配变化，会把 append work 升级为根 transaction。
 - 虚拟化 prune 会恢复并移除断开卡片的 DOM journal/Resize 引用，同时保留同一 native epoch 的过滤 contribution；相同 note id 重插不重复扣除。新增坐标不再连续时升级为 native epoch 重建，而不是沿用错误列尾。
 - 根替换、配置变化、既有标题翻转和响应式变化均使用固定 deadline 的可逆根 transaction；旧 generation 的 rAF/watchdog 不能写新根。文档首次接管预 gate；已有提交的同一根在 rAF 和两份稳定快照之间保持上一提交可见，重新连接且没有当前提交的新根则以 bypass 保持网站原生布局可见。初次绝对显示期限仍是文档启动后 6 秒，后续新根 watchdog 为 250ms。
 - `.layout-frozen`、`.static-layout` 或未知直接子节点在 Mutation 信号到达时立即 fail-open；退出不稳定模式后必须取得两份完全相同的原生快照才重新接管。无外部变化的 bypass 恢复最多执行 5 次指数退避完整验证，真实 class/结构/宽度/配置变化会重置预算。Observer 构造、测量、计算和提交异常不会阻断独立的“自动只看图文”功能。
-- 禁用、清空关键词、离开路由和 `stop()` 均恢复脚本属性与 CSS 自定义属性，并清理 Observer、事件、rAF 和 timer。GM 默认 `enabled=true`、词表为空，升级后无过滤；两个脚本菜单已接入持久化。
+- 禁用、清空关键词、离开路由和 `stop()` 均恢复脚本属性与 CSS 自定义属性，并清理 Observer、事件、rAF 和 timer。离开路由固定先撤 document active class、后恢复根所有权，避免详情背景被预隐藏。GM 默认 `enabled=true`、词表为空，升级后无过滤；两个脚本菜单已接入持久化。
 - 当前 `npm run check` 共 69 项通过，其中 52 项覆盖标题过滤纯逻辑、DOM transaction、控制器、配置和元数据，原有 17 项“自动只看图文”行为契约保持通过。新增控制器级故障注入确认：稳定祖先 Mutation 会立即发现替换根并先写 bypass；已提交根进入 `.layout-frozen` 会立即恢复网站布局；未知直接子节点会立即 fail-open，永久不支持状态下的 fallback 完整验证不超过 5 次，结构恢复信号仍可立即重新接管。
 
 阶段 3 退出条件已满足。这里证明的是源码和 Node 模拟环境中的状态机、原子性与资源清理；CSS 实际绘制、250ms watchdog、真实无限滚动、缩放和跨脚本管理器兼容性仍属于阶段 4。
@@ -1426,7 +1426,7 @@ function runGuardedTransaction(transaction, operation) {
 
 1. [x] 更新 README 和三种 description。
 2. [x] 完成公开内容脱敏检查。
-3. [x] 将正式发布版本提升为 `0.2.0`，并与 `package.json` 对齐。
+3. [x] 将回归修复发布版本提升为 `0.2.1`，并与 `package.json` 对齐。
 4. [x] 不添加 Greasy Fork 管理的 URL 元数据。
 
 ## 19. 验收标准
@@ -1435,6 +1435,7 @@ function runGuardedTransaction(transaction, operation) {
 
 - [x] 仅 `/explore` 标题参与匹配。
 - [x] 首屏、分类切换、SPA 返回、信息流刷新和无限滚动无命中卡片闪现。
+- [x] 打开详情遮罩时网站原生信息流背景保持可见，关闭详情后重新接管。
 - [x] 旧根 watchdog/rAF/finally 不得改变新根 transaction；超时只产生上一完整提交或网站布局+bypass 两种终态。
 - [x] 过滤后无中间空洞和卡片重叠。
 - [x] 稳定 2、3、4、5 列及多种缩放下动态 shadow validation 和过滤后布局正确，未写死列数。

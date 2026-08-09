@@ -241,6 +241,14 @@ Chrome 响应式视口结果：
 
 发布整理阶段把标题关键词屏蔽菜单改为动态状态标签，并复用 Tampermonkey 返回的菜单 ID 更新原命令。菜单只展示规范化后的有效词数，不暴露原始关键词；未配置时点击状态菜单直接进入编辑。控制器回归测试验证了未配置、开启、关闭、编辑后刷新以及无重复命令，共计 69/69 完整检查通过。用户将最新功能脚本保存到 Chrome + Tampermonkey 后，确认菜单状态显示和切换校验正常。
 
+### 4.10 详情遮罩背景回归与修复
+
+`0.2.0` 推送后，用户发现打开笔记详情时首页信息流背景消失，关闭详情后才恢复。Edge + Tampermonkey 真实复现确认：点击前 `/explore` 根为 `ready=true / visibility=visible`；进入 `/explore/<note-id>` 后 `.note-detail-mask` 正常以 fixed 遮罩存在，`#exploreFeeds` 也仍连接且 `display:block / opacity:1`，但脚本已撤销根的 `ready/bypass` 和卡片所有权，同时错误保留 document active class，最终被预隐藏 CSS 设为 `visibility:hidden`。关闭详情返回 `/explore` 后重新提交 ready，背景才恢复。全过程没有脚本错误日志。
+
+根因不是网站交互变化，而是控制器把 active 错误建模为“设置在文档内有效”而非“设置有效且当前路由为精确 `/explore`”。原测试还把非目标路由保留 active 写成了预期，导致该缺陷未被拦截。修复版 `0.2.1` 在直接详情路由启动和正常/250ms fallback 离开 `/explore` 时均撤销 active；离开顺序固定为先撤 active、后恢复根，返回 `/explore` 后再通过原有 bypass/ready 交接接管。三个覆盖真实模式的断言先稳定失败，再随共享路由修复转绿；控制器专项测试恢复为 29/29。
+
+用户把 `0.2.1` 保存到 Tampermonkey 并完成人工复测后，代理在同一 Edge 页面执行只读 DOM 验证。首页基线为 32 张卡片全部 ready/owned、active 且可见；打开详情后的即时、100ms 和 400ms 三个采样均为 `active=false / ready=false / ownedCards=0 / visibility=visible / display=block / opacity=1`，信息流根始终连接，详情遮罩为 fixed。点击关闭后的前 100ms 仍处于网站关闭动画，背景持续可见；500ms 时已返回 `/explore`，32 张卡片全部重新 ready/owned。全程没有 `[小红书 Web 增强]` warning 或 error。该证据正式关闭详情背景回归，设计验收清单对应项目可以保持完成状态。
+
 ## 5. 未覆盖的兼容性矩阵
 
 以下项目不能由本轮结果替代：

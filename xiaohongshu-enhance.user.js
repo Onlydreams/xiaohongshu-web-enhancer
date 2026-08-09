@@ -3,7 +3,7 @@
 // @name:zh-CN   小红书 Web 增强
 // @name:en      Xiaohongshu Web Enhancer
 // @namespace    xiaohongshu-web-enhancer
-// @version      0.2.0
+// @version      0.2.1
 // @author       Onlydreams
 // @description  自动打开“只看图文”，并按标题关键词无感过滤首页信息流。
 // @description:zh-CN  自动打开“只看图文”，并按标题关键词无感过滤首页信息流。
@@ -2142,9 +2142,15 @@
         return;
       }
       if (!isExploreRoute(runtime.location)) {
+        // 详情以遮罩覆盖首页；先撤预隐藏门控，再恢复布局，保留网站原生背景。
+        setActiveClass(false);
         stopDiscovery();
         detachCurrentRoot();
         return;
+      }
+
+      if (scheduler.now() < initialRevealDeadline || hasCommitted) {
+        setActiveClass(true);
       }
 
       const nextRoot = runtime.document.querySelector(
@@ -2215,8 +2221,13 @@
         return;
       }
       effective = true;
-      if (scheduler.now() < initialRevealDeadline || hasCommitted) {
+      if (
+        isExploreRoute(runtime.location) &&
+        (scheduler.now() < initialRevealDeadline || hasCommitted)
+      ) {
         setActiveClass(true);
+      } else {
+        setActiveClass(false);
       }
       try {
         routeUnsubscribe =

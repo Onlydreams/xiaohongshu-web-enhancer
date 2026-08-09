@@ -514,10 +514,13 @@ function startAndCommit(harness, settings = { enabled: true, keywords: '广告' 
 
 test('does nothing outside /explore or when the normalized keyword list is empty', () => {
   const fixture = createFeedRoot();
-  const harness = createControllerHarness({ pathname: '/detail/1', root: fixture.root });
+  const harness = createControllerHarness({
+    pathname: '/explore/note-1',
+    root: fixture.root,
+  });
   harness.controller.start({ enabled: true, keywords: '广告' });
   assert.equal(harness.scheduler.frameCount, 0);
-  assert.equal(harness.html.classList.contains(titleFilterDom.activeClass), true);
+  assert.equal(harness.html.classList.contains(titleFilterDom.activeClass), false);
 
   harness.controller.updateSettings({ enabled: true, keywords: ' |  ' });
   assert.equal(harness.html.classList.contains(titleFilterDom.activeClass), false);
@@ -999,6 +1002,11 @@ test('restores on route leave and reconnects on SPA return', () => {
 
   harness.location.pathname = '/explore/note-1';
   harness.emitRoute();
+  assert.equal(
+    harness.html.classList.contains(titleFilterDom.activeClass),
+    false,
+    'the detail overlay must keep the restored native feed visible behind it',
+  );
   assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), false);
   assert.equal(
     fixture.cards[0].hasAttribute(titleFilterDom.filteredAttribute),
@@ -1007,6 +1015,7 @@ test('restores on route leave and reconnects on SPA return', () => {
 
   harness.location.pathname = '/explore';
   harness.emitRoute();
+  assert.equal(harness.html.classList.contains(titleFilterDom.activeClass), true);
   harness.scheduler.flushFrames();
   assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), true);
   assert.equal(
@@ -1162,6 +1171,11 @@ test('the persistent fallback handles detail and explore navigation without rout
 
   harness.location.pathname = '/explore/note-1';
   harness.scheduler.advance(titleFilterLifecycle.routeFallbackIntervalMs);
+  assert.equal(
+    harness.html.classList.contains(titleFilterDom.activeClass),
+    false,
+    'fallback route detection must also reveal the native feed behind detail',
+  );
   assert.equal(oldFixture.root.hasAttribute(titleFilterDom.readyAttribute), false);
   assert.equal(
     oldFixture.cards[0].hasAttribute(titleFilterDom.filteredAttribute),
