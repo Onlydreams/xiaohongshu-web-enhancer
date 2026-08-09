@@ -1,0 +1,124 @@
+{
+  "capturedAt": "2026-08-08",
+  "source": "stage-0 read-only browser geometry",
+  "privacy": "note ids, titles, account data and URLs omitted",
+  "environmentBreakpointObservation": {
+    "threeColumnsAtViewportWidth": 696,
+    "twoColumnsAtViewportWidth": 695,
+    "runtimeMustNotHardcodeBreakpoint": true
+  },
+  "samples": [
+    {
+      "name": "two-column-upper-boundary",
+      "viewport": { "width": 695, "height": 900, "devicePixelRatio": 1 },
+      "stability": { "maxCardDelta": 0, "sameCardCount": true },
+      "root": {
+        "width": 671.333,
+        "height": 7370.063,
+        "position": "relative",
+        "boxSizing": "border-box",
+        "padding": [0, 0, 0, 0],
+        "border": [0, 0, 0, 0],
+        "layoutFrozen": false
+      },
+      "layout": {
+        "connectedCards": 30,
+        "columnXs": [0, 341.5],
+        "cardsPerColumn": [15, 15],
+        "cardWidth": 329.5,
+        "horizontalGap": 12,
+        "verticalGap": 6,
+        "rootTailDelta": 6
+      },
+      "cards": [
+        [0, 0, 0, 329.5, 318.604],
+        [1, 341.5, 0, 329.5, 510.604],
+        [0, 0, 324.604, 329.5, 507.604],
+        [1, 341.5, 516.604, 329.5, 510.604],
+        [0, 0, 838.208, 329.5, 510.604],
+        [1, 341.5, 1033.208, 329.5, 510.604],
+        [0, 0, 1354.813, 329.5, 510.604],
+        [1, 341.5, 1549.813, 329.5, 530.208],
+        [0, 0, 1871.417, 329.5, 479.604],
+        [1, 341.5, 2086.021, 329.5, 318.604],
+        [0, 0, 2357.021, 329.5, 510.604],
+        [1, 341.5, 2410.625, 329.5, 510.604]
+      ]
+    },
+    {
+      "name": "two-column-mid-range",
+      "viewport": { "width": 500, "height": 900, "devicePixelRatio": 1 },
+      "stability": { "maxCardDelta": 0, "sameCardCount": true },
+      "root": {
+        "width": 476,
+        "height": 7370.063,
+        "position": "relative",
+        "boxSizing": "border-box",
+        "padding": [0, 0, 0, 0],
+        "border": [0, 0, 0, 0],
+        "layoutFrozen": false
+      },
+      "layout": {
+        "connectedCards": 30,
+        "columnXs": [0, 244],
+        "cardsPerColumn": [15, 15],
+        "cardWidth": 232,
+        "horizontalGap": 12,
+        "verticalGap": 6,
+        "rootTailDelta": 1761.187
+      },
+      "cards": [
+        [0, 0, 0, 232, 245.604],
+        [1, 244, 0, 232, 400.208],
+        [0, 0, 251.604, 232, 378.604],
+        [1, 244, 406.208, 232, 380.604],
+        [0, 0, 636.208, 232, 400.208],
+        [1, 244, 792.813, 232, 380.604],
+        [0, 0, 1042.417, 232, 400.208],
+        [1, 244, 1179.417, 232, 400.208],
+        [0, 0, 1448.625, 232, 358.604],
+        [1, 244, 1585.625, 232, 245.604],
+        [0, 0, 1813.229, 232, 400.208],
+        [1, 244, 1837.229, 232, 380.604]
+      ]
+    },
+    {
+      "name": "two-column-minimum-effective-width",
+      "viewport": { "width": 300, "height": 900, "devicePixelRatio": 1 },
+      "stability": { "maxCardDelta": 0, "sameCardCount": true },
+      "root": {
+        "width": 296,
+        "height": 7370.063,
+        "position": "relative",
+        "boxSizing": "border-box",
+        "padding": [0, 0, 0, 0],
+        "border": [0, 0, 0, 0],
+        "layoutFrozen": false
+      },
+      "layout": {
+        "connectedCards": 30,
+        "columnXs": [0, 154],
+        "cardsPerColumn": [15, 15],
+        "cardWidth": 142,
+        "horizontalGap": 12,
+        "verticalGap": 6,
+        "rootTailDelta": 3309.354
+      },
+      "cards": [
+        [0, 0, 0, 142, 198.208],
+        [1, 154, 0, 142, 280.208],
+        [0, 0, 204.208, 142, 279.208],
+        [1, 154, 286.208, 142, 260.604],
+        [0, 0, 489.417, 142, 280.208],
+        [1, 154, 552.813, 142, 260.604],
+        [0, 0, 775.625, 142, 280.208],
+        [1, 154, 819.417, 142, 280.208],
+        [0, 0, 1061.833, 142, 267.208],
+        [1, 154, 1105.625, 142, 198.208],
+        [1, 154, 1309.833, 142, 280.208],
+        [0, 0, 1335.042, 142, 280.208]
+      ]
+    }
+  ],
+  "cardTuple": ["column", "x", "y", "width", "height"]
+}

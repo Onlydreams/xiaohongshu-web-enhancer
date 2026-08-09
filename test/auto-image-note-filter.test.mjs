@@ -182,6 +182,9 @@ function runUserscript(initialControl) {
     hasEventHandler(name) {
       return eventHandlers.has(name);
     },
+    hasDocumentClass(name) {
+      return documentElement.classList.contains(name);
+    },
     runMutationCheck() {
       mutationCallback?.();
     },
@@ -305,6 +308,43 @@ test('keeps an inactive back-to-top button from shifting the image filter', () =
   assert.match(
     harness.feedGuardCss,
     /\.floating-btn-sets:has\(\.back-top\.active\) #image-note-filter-el/,
+  );
+});
+
+test('installs title-filter pre-gates and scopes layout overrides to ready elements', () => {
+  const control = createControl({
+    icon: '#imgNoteSelect',
+    label: '取消只看图文',
+  });
+  const harness = runUserscript(control);
+
+  assert.match(
+    harness.feedGuardCss,
+    /html\.xhs-enhancer-title-filter-active/u,
+  );
+  assert.match(
+    harness.feedGuardCss,
+    /#exploreFeeds\.feeds-container\[data-xhs-enhancer-owned\]\[data-xhs-enhancer-compacted\]\[data-xhs-enhancer-title-filter-ready\]/u,
+  );
+  assert.match(
+    harness.feedGuardCss,
+    /height: var\(--xhs-enhancer-feed-height\) !important/u,
+  );
+  assert.match(
+    harness.feedGuardCss,
+    /#exploreFeeds\.feeds-container:not\(\[data-xhs-enhancer-title-filter-ready\]\):not\(\[data-xhs-enhancer-title-filter-bypass\]\)/u,
+  );
+  assert.match(
+    harness.feedGuardCss,
+    /> section\.note-item\[data-note-id\]:not\(\[data-xhs-enhancer-card-ready\]\)/u,
+  );
+  assert.match(
+    harness.feedGuardCss,
+    /\[data-xhs-enhancer-title-filtered\][^{]*\{\s*display: none !important/su,
+  );
+  assert.equal(
+    harness.hasDocumentClass('xhs-enhancer-title-filter-active'),
+    false,
   );
 });
 

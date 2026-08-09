@@ -1,11 +1,12 @@
 {
   "name": "xiaohongshu-web-enhancer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "小红书 Web 端增强油猴脚本",
   "scripts": {
+    "benchmark": "node benchmark/feed-title-filter.bench.mjs",
     "test": "node --test",
-    "check": "node --check xiaohongshu-enhance.user.js && node --test"
+    "check": "node --check xiaohongshu-enhance.user.js && node --check benchmark/feed-title-filter.bench.mjs && node --test"
   },
   "engines": {
     "node": ">=18"

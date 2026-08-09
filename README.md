@@ -19,12 +19,36 @@
 
 小红书在浏览器硬刷新后不会保留筛选状态，因此脚本会在新文档中重新尝试一次。右下角刷新信息流不视为页面重载。
 
+### 首页标题关键词屏蔽
+
+脚本可在小红书首页信息流中按笔记标题关键词隐藏卡片，并在原生瀑布流的各列内紧凑上移后续卡片。
+
+- 仅作用于 `https://www.xiaohongshu.com/explore` 及其全部 `?channel_id=...` 分类。
+- 仅匹配笔记标题，不匹配作者、点赞数、正文或其他信息。
+- 支持中文、英文、Emoji 和不区分大小写的子串匹配。
+- 支持首屏、无限滚动、分类切换、信息流根替换和 SPA 返回。
+- 根据页面当前原生布局动态识别已验证的 2～5 列，不写死列数；遇到未验证或不稳定的布局会暂时恢复网站原排版，检测到布局重新稳定后再验证并接管。
+- 不删除或移动网站卡片 DOM，不点击“不感兴趣”，不调用小红书接口，也不发送额外网络请求。
+- 关键词只保存在用户脚本管理器的本地存储中，不写入页面 DOM，也不通过网络发送。
+- 关闭功能、清空关键词或离开首页后，会恢复脚本接管的卡片和布局。
+
+关键词默认为空，因此升级或首次安装后不会过滤任何笔记。通过用户脚本管理器菜单操作：
+
+- 状态菜单会显示 `标题关键词屏蔽：已开启（3 个词）`、`标题关键词屏蔽：已关闭（已保存 3 个词）` 或 `标题关键词屏蔽：未配置`；点击可切换状态，未配置时会直接打开编辑框。
+- `编辑标题屏蔽词（3 个）`：使用 `关键词A|关键词B|关键词C` 格式保存词表；保存后菜单状态和词数立即更新。
+
+菜单只显示规范化后的关键词数量，不展示具体词表内容。
+
+标题关键词屏蔽与“自动只看图文”相互独立；手动关闭其中一个不会改变另一个功能的状态。
+
 ## 安装
 
-1. 在浏览器中安装 Tampermonkey、Violentmonkey 等用户脚本管理器。
+1. 在浏览器中安装 Tampermonkey。
 2. 新建用户脚本。
 3. 将 [`xiaohongshu-enhance.user.js`](./xiaohongshu-enhance.user.js) 的完整内容粘贴进去并保存。
 4. 打开或刷新 `https://www.xiaohongshu.com/explore`。
+
+当前已完成 Edge、Chrome + Tampermonkey 验证；Firefox 和 Violentmonkey 尚未纳入兼容性验收，不应视为已确认支持。
 
 ## 开发
 
@@ -32,8 +56,11 @@
 
 ```powershell
 npm test
+npm run benchmark
 npm run check
 ```
+
+`npm run benchmark` 使用与正式脚本相同的关键词和瀑布流算法，对 32、200、500 张确定性卡片 fixture 执行性能门禁。它用于发现算法和 DOM API 调用规模退化，不替代真实浏览器的绘制与 long-task trace。
 
 目录结构：
 
@@ -42,8 +69,14 @@ npm run check
 ├── AGENTS.md
 ├── LICENSE
 ├── xiaohongshu-enhance.user.js
+├── benchmark/
+│   └── feed-title-filter.bench.mjs
 ├── test/
-│   └── auto-image-note-filter.test.mjs
+│   ├── fixtures/
+│   ├── auto-image-note-filter.test.mjs
+│   ├── feed-title-keyword-filter.test.mjs
+│   └── feed-title-keyword-filter-controller.test.mjs
+├── docs/
 ├── package.json
 └── README.md
 ```
