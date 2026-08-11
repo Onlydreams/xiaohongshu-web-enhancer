@@ -249,6 +249,14 @@ Chrome 响应式视口结果：
 
 用户把 `0.2.1` 保存到 Tampermonkey 并完成人工复测后，代理在同一 Edge 页面执行只读 DOM 验证。首页基线为 32 张卡片全部 ready/owned、active 且可见；打开详情后的即时、100ms 和 400ms 三个采样均为 `active=false / ready=false / ownedCards=0 / visibility=visible / display=block / opacity=1`，信息流根始终连接，详情遮罩为 fixed。点击关闭后的前 100ms 仍处于网站关闭动画，背景持续可见；500ms 时已返回 `/explore`，32 张卡片全部重新 ready/owned。全程没有 `[小红书 Web 增强]` warning 或 error。该证据正式关闭详情背景回归，设计验收清单对应项目可以保持完成状态。
 
+### 4.11 同根详情往返重复过滤修复
+
+2026-08-11 用户进一步确认：`0.2.1` 虽保持详情背景可见，但进入详情时主动恢复网站布局、返回后重新接管，会使已经过滤的瀑布流再次过滤并产生可见闪动，不符合“无感过滤”。控制器级最小复现固定同一个 `#exploreFeeds`，只执行 `/explore → /explore/<note-id> → /explore`；“详情期间保持 active+ready 提交、返回不新增布局帧”的两个路由事件/fallback 断言在旧实现上稳定失败。
+
+最新源码把同根详情建模为暂停态：保留可信 committed state、active、ready、过滤标记、坐标和根高度；详情期间的 mutation/resize/配置变化只标记返回后刷新，临时 resize 若返回时几何已恢复则不触发布局。直接详情启动、根断开/替换、配置失效和没有可信提交的场景仍 fail-open。控制器专项测试当前为 33/33，其中同根无变化往返断言返回时 `frameCount=0`，真实标题或关键词变化则在返回后安排一次原子更新；另有真正离开 Explore 和详情期间根替换的恢复边界。完整 `npm run check` 为 73/73，性能门禁通过。
+
+用户把最新脚本保存到 Edge + Tampermonkey 后，代理在同一登录页面执行两轮真实详情往返。稳定基线与详情期间均为 51 张卡片全部 ready/owned、11 张过滤、`active=true / ready=true / bypass=false / visibility=visible`。第二轮从点击后的即时、100ms、400ms 采样开始，过滤 ID、全部卡片过滤标记与 x/y 坐标签名、根高度和 `scrollY` 均与点击前完全一致；第一轮关闭后的即时、100ms、500ms 及第二轮 500ms 返回采样也保持同一签名，最终 URL 为 `/explore`、详情遮罩已移除。截图未见背景空白、重排或过滤闪动，控制台没有 `[小红书 Web 增强]` warning/error。该证据完成 Edge + Tampermonkey 最新源码的代理真实 DOM 与视觉验收；Chrome 最新源码尚未重复该专项往返。
+
 ## 5. 未覆盖的兼容性矩阵
 
 以下项目不能由本轮结果替代：
@@ -257,4 +265,4 @@ Chrome 响应式视口结果：
 
 Firefox 当前未安装，Violentmonkey 未配置；没有自动安装浏览器或脚本管理器。
 
-因此当前结论是：**Edge + Tampermonkey 深度验收、Chrome + Tampermonkey 核心验收，以及 Chrome 的动态不稳定布局、无 URL 信号根替换和旧根 rAF 竞态故障注入均已完成；阶段 4 当前只剩尚未执行的兼容性矩阵。**
+因此当前结论是：**Edge + Tampermonkey 最新同根详情暂停行为及既有深度验收、Chrome + Tampermonkey 既有核心验收，以及 Chrome 的动态不稳定布局、无 URL 信号根替换和旧根 rAF 竞态故障注入均已完成；Chrome 最新源码尚未重复详情专项往返，阶段 4 另有尚未执行的 Firefox/Violentmonkey 兼容性矩阵。**

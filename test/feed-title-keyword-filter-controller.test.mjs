@@ -573,7 +573,7 @@ test('filters only title text and commits a compact two-column layout', () => {
     true,
   );
   assert.equal(
-    fixture.cards[2].hasAttribute(titleFilterDom.filteredAttribute),
+    fixture.cards[1].hasAttribute(titleFilterDom.filteredAttribute),
     false,
   );
   assert.equal(
@@ -995,7 +995,7 @@ test('clearing keywords restores every owned DOM change and releases resources',
   );
 });
 
-test('restores on route leave and reconnects on SPA return', () => {
+test('keeps the committed feed unchanged across a same-root detail round trip', () => {
   const fixture = createFeedRoot();
   const harness = createControllerHarness({ root: fixture.root });
   startAndCommit(harness);
@@ -1004,9 +1004,124 @@ test('restores on route leave and reconnects on SPA return', () => {
   harness.emitRoute();
   assert.equal(
     harness.html.classList.contains(titleFilterDom.activeClass),
-    false,
-    'the detail overlay must keep the restored native feed visible behind it',
+    true,
+    'the detail overlay must keep the committed feed visible behind it',
   );
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), true);
+  assert.equal(
+    fixture.cards[0].hasAttribute(titleFilterDom.filteredAttribute),
+    true,
+  );
+  assert.equal(harness.scheduler.frameCount, 0);
+
+  const committedWidth = fixture.root.box.width;
+  fixture.root.box.width += 16;
+  harness.observers.emitResize(fixture.root);
+  fixture.root.box.width = committedWidth;
+  harness.observers.emitMutation(fixture.root, [
+    {
+      addedNodes: [],
+      removedNodes: [],
+      target: fixture.cards[1].author,
+      type: 'childList',
+    },
+  ]);
+
+  harness.location.pathname = '/explore';
+  harness.emitRoute();
+  assert.equal(harness.html.classList.contains(titleFilterDom.activeClass), true);
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), true);
+  assert.equal(
+    fixture.cards[0].hasAttribute(titleFilterDom.filteredAttribute),
+    true,
+  );
+  assert.equal(
+    harness.scheduler.frameCount,
+    0,
+    'returning to the same unchanged root must not schedule another layout',
+  );
+});
+
+test('defers real feed changes behind detail until returning to explore', () => {
+  const fixture = createFeedRoot();
+  const harness = createControllerHarness({ root: fixture.root });
+  startAndCommit(harness);
+
+  harness.location.pathname = '/explore/note-1';
+  harness.emitRoute();
+  fixture.cards[1].titleLink.textContent = '新增广告标题';
+  const titleTextNode = {
+    nodeType: 3,
+    parentElement: fixture.cards[1].titleLink,
+  };
+  harness.observers.emitMutation(fixture.root, [
+    { target: titleTextNode, type: 'characterData' },
+  ]);
+
+  assert.equal(harness.scheduler.frameCount, 0);
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), true);
+  assert.equal(
+    fixture.cards[1].hasAttribute(titleFilterDom.filteredAttribute),
+    false,
+    'the committed background must remain unchanged while detail is open',
+  );
+
+  harness.location.pathname = '/explore';
+  harness.emitRoute();
+  assert.equal(harness.scheduler.frameCount, 1);
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), true);
+  harness.scheduler.flushFrames();
+
+  assert.equal(
+    fixture.cards[1].hasAttribute(titleFilterDom.filteredAttribute),
+    true,
+  );
+});
+
+test('defers keyword changes behind detail until returning to explore', () => {
+  const fixture = createFeedRoot();
+  const harness = createControllerHarness({ root: fixture.root });
+  startAndCommit(harness);
+
+  harness.location.pathname = '/explore/note-1';
+  harness.emitRoute();
+  harness.controller.updateSettings({ enabled: true, keywords: '旅行' });
+
+  assert.equal(harness.scheduler.frameCount, 0);
+  assert.equal(
+    fixture.cards[0].hasAttribute(titleFilterDom.filteredAttribute),
+    true,
+    'the detail background keeps the previous complete keyword commit',
+  );
+  assert.equal(
+    fixture.cards[2].hasAttribute(titleFilterDom.filteredAttribute),
+    false,
+  );
+
+  harness.location.pathname = '/explore';
+  harness.emitRoute();
+  assert.equal(harness.scheduler.frameCount, 1);
+  harness.scheduler.flushFrames();
+
+  assert.equal(
+    fixture.cards[0].hasAttribute(titleFilterDom.filteredAttribute),
+    false,
+  );
+  assert.equal(
+    fixture.cards[1].hasAttribute(titleFilterDom.filteredAttribute),
+    true,
+  );
+});
+
+test('restores the committed feed when leaving explore for a non-detail route', () => {
+  const fixture = createFeedRoot();
+  const harness = createControllerHarness({ root: fixture.root });
+  startAndCommit(harness);
+
+  harness.location.pathname = '/user/profile';
+  harness.emitRoute();
+
+  assert.equal(harness.html.classList.contains(titleFilterDom.activeClass), false);
   assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), false);
   assert.equal(
     fixture.cards[0].hasAttribute(titleFilterDom.filteredAttribute),
@@ -1015,11 +1130,48 @@ test('restores on route leave and reconnects on SPA return', () => {
 
   harness.location.pathname = '/explore';
   harness.emitRoute();
-  assert.equal(harness.html.classList.contains(titleFilterDom.activeClass), true);
   harness.scheduler.flushFrames();
+
   assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), true);
   assert.equal(
     fixture.cards[0].hasAttribute(titleFilterDom.filteredAttribute),
+    true,
+  );
+});
+
+test('fails open when the feed root is replaced behind detail', () => {
+  const oldFixture = createFeedRoot();
+  const harness = createControllerHarness({ root: oldFixture.root });
+  startAndCommit(harness);
+  harness.location.pathname = '/explore/note-1';
+  harness.emitRoute();
+
+  const nextFixture = createFeedRoot({
+    titles: ['普通一', '广告二', '普通三', '普通四'],
+  });
+  harness.replaceRoot(nextFixture.root);
+  harness.observers.emitMutation(harness.html, [
+    {
+      addedNodes: [nextFixture.root],
+      removedNodes: [oldFixture.root],
+      target: harness.html,
+      type: 'childList',
+    },
+  ]);
+
+  assert.equal(harness.html.classList.contains(titleFilterDom.activeClass), false);
+  assert.equal(oldFixture.root.hasAttribute(titleFilterDom.readyAttribute), false);
+  assert.equal(nextFixture.root.hasAttribute(titleFilterDom.readyAttribute), false);
+  assert.equal(nextFixture.root.hasAttribute(titleFilterDom.bypassAttribute), false);
+
+  harness.location.pathname = '/explore';
+  harness.emitRoute();
+  assert.equal(nextFixture.root.hasAttribute(titleFilterDom.bypassAttribute), true);
+  harness.scheduler.flushFrames();
+
+  assert.equal(nextFixture.root.hasAttribute(titleFilterDom.readyAttribute), true);
+  assert.equal(
+    nextFixture.cards[1].hasAttribute(titleFilterDom.filteredAttribute),
     true,
   );
 });
@@ -1164,7 +1316,7 @@ test('the persistent fallback detects a root replacement without a route event',
   );
 });
 
-test('the persistent fallback handles detail and explore navigation without route signals', () => {
+test('the persistent fallback preserves a committed detail background and handles a replacement root', () => {
   const oldFixture = createFeedRoot();
   const harness = createControllerHarness({ root: oldFixture.root });
   startAndCommit(harness);
@@ -1173,13 +1325,13 @@ test('the persistent fallback handles detail and explore navigation without rout
   harness.scheduler.advance(titleFilterLifecycle.routeFallbackIntervalMs);
   assert.equal(
     harness.html.classList.contains(titleFilterDom.activeClass),
-    false,
-    'fallback route detection must also reveal the native feed behind detail',
+    true,
+    'fallback route detection must preserve the committed feed behind detail',
   );
-  assert.equal(oldFixture.root.hasAttribute(titleFilterDom.readyAttribute), false);
+  assert.equal(oldFixture.root.hasAttribute(titleFilterDom.readyAttribute), true);
   assert.equal(
     oldFixture.cards[0].hasAttribute(titleFilterDom.filteredAttribute),
-    false,
+    true,
   );
 
   const nextFixture = createFeedRoot({

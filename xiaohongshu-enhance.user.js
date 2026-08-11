@@ -3,7 +3,7 @@
 // @name:zh-CN   小红书 Web 增强
 // @name:en      Xiaohongshu Web Enhancer
 // @namespace    xiaohongshu-web-enhancer
-// @version      0.2.1
+// @version      0.2.2
 // @author       Onlydreams
 // @description  自动打开“只看图文”，并按标题关键词无感过滤首页信息流。
 // @description:zh-CN  自动打开“只看图文”，并按标题关键词无感过滤首页信息流。
@@ -923,6 +923,10 @@
     return location?.pathname === '/explore';
   }
 
+  function isExploreDetailRoute(location) {
+    return String(location?.pathname ?? '').startsWith('/explore/');
+  }
+
   function getDirectFeedCards(root) {
     return Array.from(root?.children ?? []).filter((child) =>
       child.matches?.(TITLE_FILTER_DOM.cardSelector),
@@ -1166,6 +1170,9 @@
     let resetEpochRequested = false;
     let requireStableSnapshot = false;
     let stableSnapshotFingerprint = null;
+    let detailRoutePaused = false;
+    let detailRefreshRequired = false;
+    let detailResizePending = false;
 
     function setActiveClass(active) {
       runtime.document.documentElement?.classList.toggle(
@@ -1198,6 +1205,12 @@
     function resetBypassFallbackRetry() {
       bypassFallbackAttempts = 0;
       bypassFallbackRetryAt = 0;
+    }
+
+    function resetDetailRoutePause() {
+      detailRoutePaused = false;
+      detailRefreshRequired = false;
+      detailResizePending = false;
     }
 
     function removeOwnedBypass(root) {
@@ -1303,6 +1316,7 @@
       lastRootWidth = null;
       requireStableSnapshot = false;
       stableSnapshotFingerprint = null;
+      resetDetailRoutePause();
     }
 
     function stopDiscovery() {
@@ -1919,6 +1933,20 @@
       if (!effective || !currentRoot) {
         return;
       }
+      if (detailRoutePaused) {
+        const pausedChanges = collectAffectedCards(currentRoot, records);
+        detailRefreshRequired ||=
+          pausedChanges.structureChanged ||
+          pausedChanges.unsupportedRootStructureChanged ||
+          pausedChanges.affectedCards.size > 0 ||
+          records.some(
+            (record) =>
+              record.type === 'attributes' &&
+              record.attributeName === 'class' &&
+              record.target === currentRoot,
+          );
+        return;
+      }
       const layoutModeChanged = records.some(
         (record) =>
           record.type === 'attributes' &&
@@ -1999,6 +2027,10 @@
 
     function handleResize(entries) {
       if (!effective || !currentRoot) {
+        return;
+      }
+      if (detailRoutePaused) {
+        detailResizePending = true;
         return;
       }
       let rootWidthChanged = false;
@@ -2137,12 +2169,83 @@
       }
     }
 
+    function hasVisibleCurrentCommit(root) {
+      return (
+        root?.isConnected &&
+        committedState?.status === 'committed' &&
+        committedState.root === root &&
+        root.hasAttribute(TITLE_FILTER_DOM.readyAttribute) &&
+        !ownedBypassRoots.has(root)
+      );
+    }
+
+    function pauseCurrentRootForDetail(root) {
+      if (root !== currentRoot || !hasVisibleCurrentCommit(root)) {
+        return false;
+      }
+      stopDiscovery();
+      if (currentWork || frameId !== null) {
+        clearFrame();
+        clearWatchdog();
+        currentWork = null;
+        pendingAppendCards.clear();
+        detailRefreshRequired = true;
+      }
+      detailRoutePaused = true;
+      setActiveClass(true);
+      return true;
+    }
+
+    function hasObservedGeometryChanged() {
+      if (!currentRoot?.isConnected) {
+        return true;
+      }
+      const rootWidth = currentRoot.getBoundingClientRect().width;
+      if (
+        Number.isFinite(rootWidth) &&
+        lastRootWidth !== null &&
+        Math.abs(rootWidth - lastRootWidth) > 0.5
+      ) {
+        return true;
+      }
+      for (const [card, previousHeight] of observedCardHeights) {
+        if (card.parentElement !== currentRoot || card.isConnected === false) {
+          continue;
+        }
+        const height = card.getBoundingClientRect().height;
+        if (Number.isFinite(height) && Math.abs(height - previousHeight) > 0.5) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function resumeCurrentRootAfterDetail() {
+      const shouldRefresh =
+        detailRefreshRequired ||
+        (detailResizePending && hasObservedGeometryChanged());
+      resetDetailRoutePause();
+      if (shouldRefresh) {
+        resetBypassFallbackRetry();
+        scheduleLayout({ resetEpoch: true });
+      }
+    }
+
     function syncRouteAndRoot() {
       if (!effective) {
         return;
       }
+      const nextRoot = runtime.document.querySelector(
+        TITLE_FILTER_DOM.rootSelector,
+      );
       if (!isExploreRoute(runtime.location)) {
-        // 详情以遮罩覆盖首页；先撤预隐藏门控，再恢复布局，保留网站原生背景。
+        // 详情只是覆盖层；同一信息流根保留原提交，避免返回时重新过滤和闪动。
+        if (
+          isExploreDetailRoute(runtime.location) &&
+          pauseCurrentRootForDetail(nextRoot)
+        ) {
+          return;
+        }
         setActiveClass(false);
         stopDiscovery();
         detachCurrentRoot();
@@ -2153,12 +2256,11 @@
         setActiveClass(true);
       }
 
-      const nextRoot = runtime.document.querySelector(
-        TITLE_FILTER_DOM.rootSelector,
-      );
       if (nextRoot) {
         if (nextRoot !== currentRoot) {
           connectRoot(nextRoot);
+        } else if (detailRoutePaused) {
+          resumeCurrentRootAfterDetail();
         }
         return;
       }
@@ -2177,13 +2279,18 @@
       try {
         syncRouteAndRoot();
         if (
+          isExploreRoute(runtime.location) &&
           currentRoot &&
           hasCommitted &&
           ownedBypassRoots.has(currentRoot)
         ) {
           // bypass 保持网站布局可见；后台取得两份稳定快照后再原子接管。
           retryBypassedRoot({ fromFallback: true, resetEpoch: true });
-        } else if (currentRoot && lastRootWidth !== null) {
+        } else if (
+          isExploreRoute(runtime.location) &&
+          currentRoot &&
+          lastRootWidth !== null
+        ) {
           const width = currentRoot.getBoundingClientRect().width;
           if (Number.isFinite(width) && Math.abs(width - lastRootWidth) > 0.5) {
             requireStableSnapshot = true;
@@ -2281,6 +2388,10 @@
       }
       if (!effective) {
         activate();
+        return;
+      }
+      if (detailRoutePaused) {
+        detailRefreshRequired = true;
         return;
       }
 
