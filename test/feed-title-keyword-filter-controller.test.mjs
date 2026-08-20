@@ -424,6 +424,7 @@ function createControllerHarness({
   observerConstructionFails = false,
   pathname = '/explore',
   root,
+  search = '',
 } = {}) {
   const html = createElement({ tagName: 'html' });
   const document = {
@@ -435,7 +436,7 @@ function createControllerHarness({
   if (root) {
     html.append(root);
   }
-  const location = { pathname };
+  const location = { pathname, search };
   const scheduler = createScheduler();
   const observers = createObserverFactory();
   const routeCallbacks = new Set();
@@ -550,6 +551,119 @@ test('discovers a feed root rendered after controller startup', () => {
   harness.scheduler.flushFrames();
 
   assert.equal(discoveryObserver.disconnected, true);
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), true);
+  assert.equal(
+    fixture.cards[0].hasAttribute(titleFilterDom.filteredAttribute),
+    true,
+  );
+});
+
+test('stops initial discovery at six seconds and leaves a late root native', () => {
+  const harness = createControllerHarness();
+  harness.controller.start({ enabled: true, keywords: '广告' });
+  const discoveryObserver = harness.observers.mutationObservers.find(
+    ({ targets }) => targets.has(harness.html),
+  );
+  assert.ok(discoveryObserver);
+
+  harness.scheduler.advance(titleFilterLifecycle.initialRevealTimeoutMs);
+  assert.equal(discoveryObserver.disconnected, true);
+  assert.equal(harness.html.classList.contains(titleFilterDom.activeClass), false);
+
+  const fixture = createFeedRoot();
+  harness.html.append(fixture.root);
+  harness.observers.emitMutation(harness.html, [
+    {
+      addedNodes: [fixture.root],
+      removedNodes: [],
+      target: harness.html,
+      type: 'childList',
+    },
+  ]);
+  harness.emitRoute();
+  harness.scheduler.advance(titleFilterLifecycle.routeFallbackIntervalMs);
+  harness.scheduler.flushFrames();
+
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), false);
+  assert.equal(
+    fixture.cards.some((card) =>
+      card.hasAttribute(titleFilterDom.filteredAttribute),
+    ),
+    false,
+  );
+  assert.equal(harness.html.classList.contains(titleFilterDom.activeClass), false);
+});
+
+test('does not re-arm discovery after the deadline when a late route still has no root', () => {
+  const harness = createControllerHarness();
+  harness.controller.start({ enabled: true, keywords: '广告' });
+  harness.scheduler.advance(titleFilterLifecycle.initialRevealTimeoutMs);
+
+  harness.location.search = '?channel_id=homefeed.fashion_v3';
+  harness.emitRoute();
+  harness.scheduler.advance(titleFilterLifecycle.routeFallbackIntervalMs);
+
+  assert.equal(
+    harness.observers.mutationObservers.filter(
+      ({ targets, disconnected }) => targets.has(harness.html) && !disconnected,
+    ).length,
+    0,
+    'a late route with no root must not re-arm the documentElement discovery observer',
+  );
+  assert.equal(harness.html.classList.contains(titleFilterDom.activeClass), false);
+});
+
+test('a keyword revision can retry discovery after the initial deadline', () => {
+  const harness = createControllerHarness();
+  harness.controller.start({ enabled: true, keywords: '广告' });
+  harness.scheduler.advance(titleFilterLifecycle.initialRevealTimeoutMs);
+
+  const fixture = createFeedRoot({
+    titles: ['普通一', '旅行二', '普通三', '普通四'],
+  });
+  harness.html.append(fixture.root);
+  harness.controller.updateSettings({ enabled: true, keywords: '旅行' });
+  harness.scheduler.advance(titleFilterLifecycle.routeFallbackIntervalMs);
+  harness.scheduler.flushFrames();
+
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), true);
+  assert.equal(
+    fixture.cards[1].hasAttribute(titleFilterDom.filteredAttribute),
+    true,
+  );
+});
+
+test('a real route change can retry discovery after the initial deadline', () => {
+  const harness = createControllerHarness();
+  harness.controller.start({ enabled: true, keywords: '广告' });
+  harness.scheduler.advance(titleFilterLifecycle.initialRevealTimeoutMs);
+
+  harness.location.pathname = '/user/profile';
+  harness.emitRoute();
+  const fixture = createFeedRoot();
+  harness.html.append(fixture.root);
+  harness.location.pathname = '/explore';
+  harness.emitRoute();
+  harness.scheduler.flushFrames();
+
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), true);
+  assert.equal(
+    fixture.cards[0].hasAttribute(titleFilterDom.filteredAttribute),
+    true,
+  );
+});
+
+test('a channel route change can retry discovery after the initial deadline', () => {
+  const harness = createControllerHarness();
+  harness.controller.start({ enabled: true, keywords: '广告' });
+  harness.scheduler.advance(titleFilterLifecycle.initialRevealTimeoutMs);
+
+  const fixture = createFeedRoot();
+  harness.html.append(fixture.root);
+  harness.location.search = '?channel_id=homefeed.fashion_v3';
+  harness.emitRoute();
+  harness.scheduler.flushFrames();
+
   assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), true);
   assert.equal(
     fixture.cards[0].hasAttribute(titleFilterDom.filteredAttribute),
@@ -1374,8 +1488,37 @@ test('the fixed initial deadline fails open and is not extended by route signals
   harness.emitRoute();
   harness.scheduler.advance(3000);
 
-  assert.equal(fixture.root.hasAttribute(titleFilterDom.bypassAttribute), true);
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.bypassAttribute), false);
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), false);
   assert.equal(harness.html.classList.contains(titleFilterDom.activeClass), false);
+  assert.equal(harness.scheduler.frameCount, 0);
+});
+
+test('a connected but uncommitted root is locked at the deadline and ignores later mutations', () => {
+  const fixture = createFeedRoot({ invalid: true });
+  const harness = createControllerHarness({ root: fixture.root });
+  harness.controller.start({ enabled: true, keywords: '广告' });
+  harness.scheduler.flushFrames();
+  const feedObserver = harness.observers.mutationObservers.find(
+    ({ targets }) => targets.has(fixture.root),
+  );
+  assert.ok(feedObserver);
+  assert.equal(feedObserver.disconnected, false);
+
+  harness.scheduler.advance(titleFilterLifecycle.initialRevealTimeoutMs);
+  assert.equal(feedObserver.disconnected, true);
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), false);
+
+  harness.observers.emitMutation(fixture.root, [
+    {
+      addedNodes: [],
+      removedNodes: [],
+      target: fixture.root,
+      type: 'childList',
+    },
+  ]);
+  harness.scheduler.flushFrames();
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), false);
   assert.equal(harness.scheduler.frameCount, 0);
 });
 
@@ -1486,14 +1629,16 @@ test('an unknown direct child fails open and its removal triggers bounded recove
   assert.equal(fixture.root.hasAttribute(titleFilterDom.bypassAttribute), false);
 });
 
-test('recovers from layout-frozen only after two identical stable snapshots', () => {
+test('locks a layout-frozen uncommitted root at the initial deadline', () => {
   const fixture = createFeedRoot();
   fixture.root.classList.add('layout-frozen');
   const harness = createControllerHarness({ root: fixture.root });
   harness.controller.start({ enabled: true, keywords: '广告' });
   harness.scheduler.flushFrames();
   harness.scheduler.advance(titleFilterLifecycle.initialRevealTimeoutMs);
-  assert.equal(fixture.root.hasAttribute(titleFilterDom.bypassAttribute), true);
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.bypassAttribute), false);
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), false);
+  assert.equal(harness.html.classList.contains(titleFilterDom.activeClass), false);
 
   fixture.root.classList.remove('layout-frozen');
   harness.observers.emitMutation(fixture.root, [
@@ -1504,16 +1649,9 @@ test('recovers from layout-frozen only after two identical stable snapshots', ()
     },
   ]);
   harness.scheduler.flushFrames();
-  assert.equal(
-    fixture.root.hasAttribute(titleFilterDom.readyAttribute),
-    false,
-    'one stable snapshot is not enough after an unstable responsive mode',
-  );
-  assert.equal(harness.scheduler.frameCount, 1);
-
   harness.scheduler.flushFrames();
-  assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), true);
-  assert.equal(fixture.root.hasAttribute(titleFilterDom.bypassAttribute), false);
+  assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), false);
+  assert.equal(harness.scheduler.frameCount, 0);
 });
 
 test('route fallback recovers a bypassed root without another width or mutation signal', () => {

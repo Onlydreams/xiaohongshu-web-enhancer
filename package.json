@@ -1,6 +1,6 @@
 {
   "name": "xiaohongshu-web-enhancer",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "小红书 Web 端增强油猴脚本",
   "scripts": {

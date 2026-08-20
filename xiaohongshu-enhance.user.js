@@ -3,7 +3,7 @@
 // @name:zh-CN   小红书 Web 增强
 // @name:en      Xiaohongshu Web Enhancer
 // @namespace    xiaohongshu-web-enhancer
-// @version      0.2.2
+// @version      0.2.3
 // @author       Onlydreams
 // @description  自动打开“只看图文”，并按标题关键词无感过滤首页信息流。
 // @description:zh-CN  自动打开“只看图文”，并按标题关键词无感过滤首页信息流。
@@ -927,6 +927,10 @@
     return String(location?.pathname ?? '').startsWith('/explore/');
   }
 
+  function getRouteIdentity(location) {
+    return `${location?.pathname ?? ''}${location?.search ?? ''}`;
+  }
+
   function getDirectFeedCards(root) {
     return Array.from(root?.children ?? []).filter((child) =>
       child.matches?.(TITLE_FILTER_DOM.cardSelector),
@@ -1167,6 +1171,8 @@
     let resizeObserver = null;
     let bypassFallbackAttempts = 0;
     let bypassFallbackRetryAt = 0;
+    let initialDiscoveryExpired = false;
+    let lastObservedRouteIdentity = getRouteIdentity(runtime.location);
     let resetEpochRequested = false;
     let requireStableSnapshot = false;
     let stableSnapshotFingerprint = null;
@@ -2149,6 +2155,11 @@
       if (discoveryObserver || !runtime.document.documentElement) {
         return;
       }
+      if (scheduler.now() >= initialRevealDeadline) {
+        // 初次发现期限已过；迟到根由 250ms route fallback 的 querySelector 兜底，
+        // 不再武装 documentElement 全量观察，避免无期限的无效观察。
+        return;
+      }
       try {
         discoveryObserver = runtime.observers.createMutationObserver(() => {
           try {
@@ -2235,6 +2246,11 @@
       if (!effective) {
         return;
       }
+      const routeIdentity = getRouteIdentity(runtime.location);
+      if (routeIdentity !== lastObservedRouteIdentity) {
+        lastObservedRouteIdentity = routeIdentity;
+        initialDiscoveryExpired = false;
+      }
       const nextRoot = runtime.document.querySelector(
         TITLE_FILTER_DOM.rootSelector,
       );
@@ -2249,6 +2265,15 @@
         setActiveClass(false);
         stopDiscovery();
         detachCurrentRoot();
+        return;
+      }
+
+      if (initialDiscoveryExpired) {
+        // 初次无根期限已经结束；持续 fallback 只能等待新的路由或配置 revision 解锁。
+        if (currentRoot) {
+          detachCurrentRoot();
+        }
+        stopDiscovery();
         return;
       }
 
@@ -2318,8 +2343,12 @@
         return;
       }
       setActiveClass(false);
-      if (currentWork) {
-        failOpenCurrentRoot(currentWork);
+      stopDiscovery();
+      // 初次期限到达即锁定当前 generation：无论根是否已连接，都释放已连接根
+      // 并停止其观察；只有新的路由或配置 revision 才解锁并允许重试。
+      initialDiscoveryExpired = true;
+      if (currentRoot) {
+        detachCurrentRoot();
       }
     }
 
@@ -2377,6 +2406,9 @@
     }
 
     function applySettings(nextSettings) {
+      if (started) {
+        initialDiscoveryExpired = false;
+      }
       enabled = nextSettings?.enabled !== false;
       rawKeywords = String(nextSettings?.keywords ?? '');
       compiledKeywords = compileBlockKeywords(rawKeywords);

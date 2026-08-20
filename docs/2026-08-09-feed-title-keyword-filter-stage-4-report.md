@@ -257,12 +257,21 @@ Chrome 响应式视口结果：
 
 用户把最新脚本保存到 Edge + Tampermonkey 后，代理在同一登录页面执行两轮真实详情往返。稳定基线与详情期间均为 51 张卡片全部 ready/owned、11 张过滤、`active=true / ready=true / bypass=false / visibility=visible`。第二轮从点击后的即时、100ms、400ms 采样开始，过滤 ID、全部卡片过滤标记与 x/y 坐标签名、根高度和 `scrollY` 均与点击前完全一致；第一轮关闭后的即时、100ms、500ms 及第二轮 500ms 返回采样也保持同一签名，最终 URL 为 `/explore`、详情遮罩已移除。截图未见背景空白、重排或过滤闪动，控制台没有 `[小红书 Web 增强]` warning/error。该证据完成 Edge + Tampermonkey 最新源码的代理真实 DOM 与视觉验收；Chrome 最新源码尚未重复该专项往返。
 
+### 4.12 初次发现期限清理与 `0.2.3` 用户验收
+
+2026-08-20 的对抗式审查发现：标题过滤在文档启动 6 秒后仍未取得可处理根时，初次发现 Observer 没有停止；迟到根还可能被 Observer 或持续的 250ms fallback 重新接管。这与设计中“到期后停止发现，只有新的路由 generation 或配置 revision 才允许重试”的决定不一致。
+
+`0.2.3` 将“当前初次 generation 已过期”建模为独立状态。6 秒期限到达且尚无成功提交时，无论根尚未出现、已经连接但未提交，还是处于 `.layout-frozen` 等不稳定状态，控制器都会移除 active、停止全文档发现、取消当前 rAF/watchdog、断开根相关 Observer，并恢复脚本拥有的 DOM 状态。相同 URL 的 `pageshow`、`popstate` 和持续 fallback 不会解锁；真实 pathname/search（包括频道参数）变化或关键词配置 revision 才允许使用新的 250ms transaction 重试。回归测试覆盖无根迟到、已连接未提交、不稳定根、后续 mutation/fallback，以及配置、路由和频道解锁边界。
+
+用户已将 `0.2.3` 候选脚本更新到 Edge + Tampermonkey，并报告人工验收通过。随后代理通过 Edge 浏览器扩展连接读取最新页面真实 DOM：`#exploreFeeds` 为 5 列，47 张可见卡片无任何矩形重叠，1 张标题命中卡片保持 `data-xhs-enhancer-title-filtered` 且仅自身为 `display:none`，根保持 `active=true / ready=true / bypass=false`。详情遮罩关闭前后，48 张卡片的 ID、ready/filtered 标记、x/y 坐标与根高度逐项完全一致；页面滚动状态下原生 `.back-top.active` 让图文按钮隐藏，回到顶部后返回顶部按钮退出，图文按钮恢复并显示“取消只看图文”。这构成 `0.2.3` 的 Edge 代理真实 DOM 验证；初次 6 秒无根/未提交根期限分支无法在已有稳定根的登录页面自然制造，其证据仍来自控制器回归测试，不冒充真实页面故障注入。Chrome、Firefox 和 Violentmonkey 未针对 `0.2.3` 重复兼容性矩阵。
+
 ## 5. 未覆盖的兼容性矩阵
 
 以下项目不能由本轮结果替代：
 
+- Chrome + Tampermonkey 的 `0.2.3` 最新候选专项复测；既有 Chrome 结果属于此前源码。
 - Firefox + Tampermonkey，以及 Edge/Chrome/Firefox + Violentmonkey 兼容性矩阵。
 
 Firefox 当前未安装，Violentmonkey 未配置；没有自动安装浏览器或脚本管理器。
 
-因此当前结论是：**Edge + Tampermonkey 最新同根详情暂停行为及既有深度验收、Chrome + Tampermonkey 既有核心验收，以及 Chrome 的动态不稳定布局、无 URL 信号根替换和旧根 rAF 竞态故障注入均已完成；Chrome 最新源码尚未重复详情专项往返，阶段 4 另有尚未执行的 Firefox/Violentmonkey 兼容性矩阵。**
+因此当前结论是：**`0.2.3` 已完成 Edge + Tampermonkey 用户手工验收和代理真实 DOM 验证；初次期限异常分支由 Node 控制器回归测试覆盖。此前源码的 Edge 视觉深度验收、Chrome + Tampermonkey 核心验收，以及 Chrome 的动态不稳定布局、无 URL 信号根替换和旧根 rAF 竞态故障注入仍保留为历史证据。Chrome 最新候选专项复测和 Firefox/Violentmonkey 兼容性矩阵尚未执行。**

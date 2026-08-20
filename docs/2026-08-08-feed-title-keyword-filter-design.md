@@ -1426,7 +1426,7 @@ function runGuardedTransaction(transaction, operation) {
 
 1. [x] 更新 README 和三种 description。
 2. [x] 完成公开内容脱敏检查。
-3. [x] 将回归修复发布版本提升为 `0.2.1`，并与 `package.json` 对齐。
+3. [x] 将最新回归修复发布版本提升为 `0.2.3`，并与 `package.json` 对齐。
 4. [x] 不添加 Greasy Fork 管理的 URL 元数据。
 
 ## 19. 验收标准
@@ -1450,7 +1450,9 @@ function runGuardedTransaction(transaction, operation) {
 - [x] 现有“自动只看图文”全部契约和测试保持通过。
 - [x] 新增关键词、布局和生命周期回归测试通过。
 - [x] `npm run check` 通过。
-- [x] Tampermonkey 最新副本完成 Edge/Chrome 真实浏览器验收。
+- [x] `0.2.3` Tampermonkey 最新副本完成 Edge 用户手工验收。
+- [x] `0.2.3` Edge 最新页面完成代理真实 DOM 验证：5 列无重叠、标题命中过滤、详情同根往返及浮动按钮让位均符合契约；初次 6 秒无根期限分支由 Node 控制器回归测试覆盖。
+- [ ] Chrome、Firefox 和 Violentmonkey 尚未针对 `0.2.3` 重复兼容性矩阵；旧版本浏览器证据仅保留其原有层级。
 
 ## 20. 主要风险与回退
 
