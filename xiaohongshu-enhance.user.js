@@ -150,14 +150,13 @@
         (candidate) => Math.abs(candidate.x - card.x) <= tolerance,
       );
       if (!cluster) {
-        cluster = { cards: [], x: card.x };
+        cluster = { cards: [], totalX: 0, x: card.x };
         clusters.push(cluster);
       }
 
       cluster.cards.push(card);
-      cluster.x =
-        cluster.cards.reduce((sum, item) => sum + item.x, 0) /
-        cluster.cards.length;
+      cluster.totalX += card.x;
+      cluster.x = cluster.totalX / cluster.cards.length;
     }
 
     return clusters.sort((left, right) => left.x - right.x);
@@ -931,12 +930,6 @@
     return `${location?.pathname ?? ''}${location?.search ?? ''}`;
   }
 
-  function getDirectFeedCards(root) {
-    return Array.from(root?.children ?? []).filter((child) =>
-      child.matches?.(TITLE_FILTER_DOM.cardSelector),
-    );
-  }
-
   function getCardTitle(card) {
     return card
       ?.querySelector?.(TITLE_FILTER_DOM.titleSelector)
@@ -1276,10 +1269,11 @@
       clearFrame();
       clearWatchdog();
       currentWork = null;
+      // 旧提交恢复会撤 ready，先进入 bypass 保证整个恢复过程始终可见。
+      markRootBypass(currentRoot);
       restoreCurrentCommit();
       if (currentRoot) {
         currentRoot.removeAttribute(TITLE_FILTER_DOM.readyAttribute);
-        markRootBypass(currentRoot);
       }
       pendingMatchByCard.clear();
       pendingAppendCards.clear();
@@ -1672,11 +1666,12 @@
         seenCardIds.add(card.id);
         pendingAppendCards.delete(card.element);
       }
+      const appendHeightByElement = new Map(
+        appendMeasurement.cards.map((card) => [card.element, card.borderBoxHeight]),
+      );
       for (const cardPlan of plan.cards) {
         if (!cardPlan.filtered) {
-          const height = appendMeasurement.cards.find(
-            (card) => card.element === cardPlan.element,
-          )?.borderBoxHeight;
+          const height = appendHeightByElement.get(cardPlan.element);
           if (Number.isFinite(height)) {
             observedCardHeights.set(cardPlan.element, height);
             resizeObserver?.observe(cardPlan.element);
@@ -1866,10 +1861,6 @@
         committedState !== null &&
         nativeModel !== null &&
         pendingAppendCards.size > 0;
-      if (!canAppendIncrementally) {
-        primeCardMatches(getDirectFeedCards(currentRoot));
-      }
-
       if (!currentWork) {
         const now = scheduler.now();
         const canUseInitialDeadline = !hasCommitted && now < initialRevealDeadline;
@@ -1994,7 +1985,6 @@
       if (!structureChanged && affectedCards.size === 0) {
         return;
       }
-      primeCardMatches(affectedCards);
       for (const card of removedCards) {
         pendingAppendCards.delete(card);
         pendingMatchByCard.delete(card);

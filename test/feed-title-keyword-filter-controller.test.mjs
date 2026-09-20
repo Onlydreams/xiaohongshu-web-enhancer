@@ -759,6 +759,56 @@ test('coalesces relevant mutations into one frame and ignores author changes', (
   );
 });
 
+for (const appendOnly of [false, true]) {
+  test(`defers and coalesces title reads for ${appendOnly ? 'appended' : 'existing'} cards`, () => {
+    const fixture = createFeedRoot();
+    const harness = createControllerHarness({ root: fixture.root });
+    startAndCommit(harness);
+    const changedCard = appendOnly
+      ? createCard({ id: 'note-4', title: '普通新品', x: 0, y: 320 })
+      : fixture.cards[1];
+    let titleReads = 0;
+    const cards = appendOnly ? [...fixture.cards, changedCard] : fixture.cards;
+    for (const card of cards) {
+      const querySelector = card.querySelector.bind(card);
+      card.querySelector = (selector) => {
+        if (selector === titleFilterDom.titleSelector) {
+          titleReads += 1;
+        }
+        return querySelector(selector);
+      };
+    }
+    if (appendOnly) {
+      fixture.root.append(changedCard);
+      fixture.root.box.height = 480;
+      harness.observers.emitMutation(fixture.root, [
+        {
+          addedNodes: [changedCard],
+          removedNodes: [],
+          target: fixture.root,
+          type: 'childList',
+        },
+      ]);
+    }
+    for (let index = 0; index < 10; index += 1) {
+      changedCard.titleLink.textContent = index === 9 ? '广告最终标题' : '普通标题';
+      harness.observers.emitMutation(fixture.root, [
+        {
+          target: changedCard.titleLink,
+          type: 'characterData',
+        },
+      ]);
+    }
+    assert.equal(titleReads, 0, 'mutation callbacks must not read titles');
+    assert.equal(harness.scheduler.frameCount, 1);
+    harness.scheduler.flushFrames();
+    assert.equal(titleReads, appendOnly ? 1 : fixture.cards.length);
+    assert.equal(changedCard.hasAttribute(titleFilterDom.filteredAttribute), true);
+    assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), true);
+    assert.equal(harness.errors.length, 0);
+  });
+}
+
 test('virtualization prune releases detached DOM ownership but keeps its column contribution', () => {
   const fixture = createFeedRoot();
   const harness = createControllerHarness({ root: fixture.root });
@@ -1559,6 +1609,17 @@ test('an already committed root fails open immediately when layout-frozen starts
   const harness = createControllerHarness({ root: fixture.root });
   startAndCommit(harness);
 
+  const gateStates = [];
+  const removeAttribute = fixture.root.removeAttribute.bind(fixture.root);
+  fixture.root.removeAttribute = (name) => {
+    removeAttribute(name);
+    gateStates.push({
+      active: harness.html.classList.contains(titleFilterDom.activeClass),
+      ready: fixture.root.hasAttribute(titleFilterDom.readyAttribute),
+      bypass: fixture.root.hasAttribute(titleFilterDom.bypassAttribute),
+    });
+  };
+
   fixture.root.classList.add('layout-frozen');
   harness.observers.emitMutation(fixture.root, [
     {
@@ -1570,6 +1631,12 @@ test('an already committed root fails open immediately when layout-frozen starts
 
   assert.equal(fixture.root.hasAttribute(titleFilterDom.readyAttribute), false);
   assert.equal(fixture.root.hasAttribute(titleFilterDom.bypassAttribute), true);
+  assert.ok(gateStates.length > 0);
+  assert.deepEqual(
+    gateStates.filter(({ active, ready, bypass }) => active && !ready && !bypass),
+    [],
+    'restoring a commit must retain a visible gate at every attribute removal',
+  );
   assert.equal(
     fixture.cards.some((card) =>
       card.hasAttribute(titleFilterDom.filteredAttribute),
